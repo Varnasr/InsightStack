@@ -28,3 +28,4 @@ exclude:
   - CITATION.cff
   - tests
   - data_starters/*/fixtures
+  - CLAUDE.md
