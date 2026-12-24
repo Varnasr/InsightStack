@@ -61,9 +61,9 @@ Year 3: 95,435 × 1.0185 = 97,201
 Then, if norm is 150 students per school:
 
 ```
-Schools Needed = 97,201 / 150 ≈ 648
+Schools Needed = 97,201 / 150 = 648.01, rounded up to 649
 Current Schools = 584
-Gap = 648 - 584 = 64 more schools needed
+Gap = 649 - 584 = 65 more schools needed
 ```
 
 ---

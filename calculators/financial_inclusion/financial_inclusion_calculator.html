@@ -45,33 +45,33 @@
       <h2 class="sr">Inputs</h2>
       <div class="field">
         <label for="population">District population</label>
-        <input type="number" id="population" name="population" placeholder="e.g. 675000" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="population" name="population" min="1" placeholder="e.g. 675000" inputmode="decimal">
+        <span class="err">Enter a number, 1 or more</span>
       </div>
       <div class="field">
         <label for="norm">People per access point (norm)</label>
-        <input type="number" id="norm" name="norm" placeholder="e.g. 2000" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="norm" name="norm" min="1" placeholder="e.g. 2000" inputmode="decimal">
+        <span class="err">Enter a number, 1 or more</span>
       </div>
       <div class="field">
         <label for="commercial">Commercial bank branches</label>
-        <input type="number" id="commercial" name="commercial" placeholder="e.g. 42" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="commercial" name="commercial" min="0" placeholder="e.g. 42" inputmode="decimal">
+        <span class="err">Enter a number, 0 or more</span>
       </div>
       <div class="field">
         <label for="rural">Regional rural bank branches</label>
-        <input type="number" id="rural" name="rural" placeholder="e.g. 18" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="rural" name="rural" min="0" placeholder="e.g. 18" inputmode="decimal">
+        <span class="err">Enter a number, 0 or more</span>
       </div>
       <div class="field">
         <label for="atm">ATMs</label>
-        <input type="number" id="atm" name="atm" placeholder="e.g. 64" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="atm" name="atm" min="0" placeholder="e.g. 64" inputmode="decimal">
+        <span class="err">Enter a number, 0 or more</span>
       </div>
       <div class="field">
         <label for="mitras">Bank Mitras / CSPs</label>
-        <input type="number" id="mitras" name="mitras" placeholder="e.g. 156" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="mitras" name="mitras" min="0" placeholder="e.g. 156" inputmode="decimal">
+        <span class="err">Enter a number, 0 or more</span>
       </div>
 
       <div class="actions">
@@ -79,7 +79,7 @@
         <button type="reset" class="btn">Reset</button>
       </div>
     </div>
-    <div class="out">
+    <div class="out" aria-live="polite">
       <h2>Result</h2>
       <div id="res" class="res" hidden></div>
       <p class="empty" id="empty">Fill in the fields and select Calculate.</p>
@@ -110,7 +110,9 @@
     return Number(n).toLocaleString('en-IN', {minimumFractionDigits: d, maximumFractionDigits: d});
   }
   function mark(id, bad) {
-    document.getElementById(id).closest('.field').classList.toggle('bad', bad);
+    var el = document.getElementById(id);
+    el.closest('.field').classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
   }
 
   function render(rows) {
@@ -126,6 +128,7 @@
     res.hidden = true; empty.hidden = false;
     Array.prototype.forEach.call(form.querySelectorAll('.field'), function (f) {
       f.classList.remove('bad');
+      f.querySelector('input, select').removeAttribute('aria-invalid');
     });
   });
 
@@ -134,8 +137,8 @@
     var required = ["population", "norm", "commercial", "rural", "atm", "mitras"];
     var bad = false;
     required.forEach(function (id) {
-      var v = num(id);
-      var missing = isNaN(v);
+      var v = num(id), el = document.getElementById(id);
+      var missing = isNaN(v) || (el.min !== '' && v < +el.min) || (el.max !== '' && v > +el.max);
       mark(id, missing);
       if (missing) bad = true;
     });
@@ -150,7 +153,7 @@
        v: fmt(Math.abs(gap), 0), lead: true},
       {k: 'Access points required', v: fmt(needed, 0)},
       {k: 'Access points now', v: fmt(current, 0)},
-      {k: 'People per existing access point', v: fmt(Math.round(pop / current), 0)}
+      {k: 'People per existing access point', v: current > 0 ? fmt(Math.round(pop / current), 0) : 'No access points'}
     ]);
   });
 })();

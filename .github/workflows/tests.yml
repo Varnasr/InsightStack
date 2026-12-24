@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Install dependencies
         run: |
@@ -76,6 +76,11 @@ jobs:
       - name: Survey to codebook
         run: python survey_to_codebook/test_survey_to_codebook.py
 
+      # Closed forms for 2SLS and the Rosenbaum bounds. Both were wrong for as
+      # long as they existed, and neither error showed in the output.
+      - name: Econometrics
+        run: python econometrics/test_econometrics.py
+
       # Runs the package end to end in a temporary copy, corrupts a value, and
       # checks that verification fails. The R cross-check runs in the R job.
       - name: Replication
@@ -89,7 +94,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - uses: r-lib/actions/setup-r@v2
         with:

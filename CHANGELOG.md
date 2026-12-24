@@ -4,6 +4,31 @@ All notable changes to InsightStack are documented here.
 
 ---
 
+## 24 December 2026
+
+### Fixed
+- `data_starters/plfs-india`: the multiplier was divided by 100 twice when the
+  layout declared its two decimals, so weighted totals were a hundred times too
+  small. The quarter, stored as Q1 to Q8, was emptied on reading and left out of
+  the household key. Anyone who used the loader for totals should run them again.
+- `econometrics/sensitivity_analysis.py`: `rosenbaum_bounds` did not compute
+  Rosenbaum bounds. It does now, exactly, for matched pairs.
+- `econometrics/instrumental_variables.py`: 2SLS standard errors and the
+  first-stage F-statistic on the instrument.
+- `econometrics/propensity_score_matching.py` and `psm_analysis.R` estimated an
+  effect on the outcome measured before treatment.
+- Calculators: impossible inputs are refused, a rainfall shortfall counts as a
+  deviation, two labels no longer print HTML entities, and three worked examples
+  in the notes have the right answers.
+
+### Added
+- `data_starters/plfs-india`: the design used from January 2025 (weight rule, key
+  and layout headings) and the `NO_QTR` divisor for the 2022 to 2024 files.
+- `econometrics/test_econometrics.py`: closed-form checks, run in CI.
+
+### Removed
+- Six workflow files in a top-level `workflows/` folder, which GitHub never ran.
+
 ## [v1.3.0] - 2025-04-28
 
 ### Added

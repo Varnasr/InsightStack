@@ -31,7 +31,7 @@ Where:
 - Years = 5
 
 ```
-Year 5 = 520,000 × (1.0185)^5 ≈ 572,215
+Year 5 = 520,000 × (1.0185)^5 ≈ 569,913
 ```
 
 Use this to project demands, resource needs, and future service planning.

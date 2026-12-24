@@ -59,6 +59,22 @@ def main():
               re.search(r'<title>[^<]+</title>', body, re.I) is not None,
               'the browser tab and every search result show the URL instead')
 
+        # An entity escaped twice prints as itself: "6&ndash;14" on the page.
+        twice = re.findall(r'&amp;(?:[a-z]+|#\d+);', body)
+        check('%s escapes no entity twice' % page, not twice, '%s' % twice)
+
+    # Counts typed into prose drift. These two said 44 and 20 for months while
+    # the folders held 38 and 17.
+    for folder, ext, pattern in (
+            ('stata_snippets', 'do', r'(\d+) do-files'),
+            ('spss_scripts', 'sps', r'spss_scripts.*?(\d+) (?:syntax )?files')):
+        held = len(tracked('%s/*.%s' % (folder, ext)))
+        for page in ('index.html', 'README.md'):
+            said = re.search(pattern, read(page), re.S)
+            check('%s counts the %s files' % (page, folder),
+                  said is not None and int(said.group(1)) == held,
+                  'says %s, the folder holds %d' % (said and said.group(1), held))
+
     # GitHub Pages runs jekyll-readme-index, so a folder becomes a page only
     # if it holds a README.md. A folder link with no README is a 404 in
     # production and a 200 under `python -m http.server`, which generates a

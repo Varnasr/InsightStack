@@ -22,39 +22,61 @@ def load_data(path=None):
 
 def rosenbaum_bounds(treated_outcomes, control_outcomes, gamma_range=None):
     """
-    Rosenbaum bounds test for sensitivity to hidden bias.
+    Rosenbaum bounds for matched pairs, from the Wilcoxon signed-rank test.
 
-    Gamma (G) represents how much an unobserved confounder could change
-    the odds of treatment assignment. G=1 means no hidden bias.
-    Higher G values test robustness to stronger confounders.
+    The two arrays are matched pairs in the same order: treated_outcomes[i] was
+    matched to control_outcomes[i]. For groups that were never matched there is
+    no pair for a hidden confounder to act on, and these bounds do not apply.
+
+    Gamma is how many times more likely one member of a pair could have been to
+    be treated than the other because of something unobserved. Gamma of 1 means
+    no hidden bias. For a larger gamma the chance that a pair's difference is
+    positive lies between 1/(1+gamma) and gamma/(1+gamma) when the treatment does
+    nothing, and p_lower and p_upper are the one-sided p-values at those two
+    ends. They are computed exactly, without the normal approximation, and test
+    for a positive effect. Swap the arrays to test for a negative one.
     """
     if gamma_range is None:
         gamma_range = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+    treated = np.asarray(treated_outcomes, dtype=float)
+    control = np.asarray(control_outcomes, dtype=float)
+    if treated.shape != control.shape:
+        raise ValueError("Rosenbaum bounds need matched pairs, so both arrays must "
+                         "have the same length and order.")
+    if min(gamma_range) < 1:
+        raise ValueError("gamma cannot be below 1")
 
-    # Observed test statistic (simple t-test)
-    t_stat, p_value = stats.ttest_ind(treated_outcomes, control_outcomes)
-    n_t = len(treated_outcomes)
-    n_c = len(control_outcomes)
-    diff = treated_outcomes.mean() - control_outcomes.mean()
+    diff = treated - control
+    kept = diff[diff != 0]
+    if len(kept) == 0:
+        raise ValueError("Every pair has a difference of zero.")
+    # Doubled so that the half ranks ties produce are whole numbers.
+    ranks = np.rint(2 * stats.rankdata(np.abs(kept))).astype(int)
+    observed = int(ranks[kept > 0].sum())
+
+    def upper_tail(p):
+        dist = np.array([1.0])
+        for r in ranks:
+            step = np.zeros(len(dist) + r)
+            step[:len(dist)] += dist * (1 - p)
+            step[r:] += dist * p
+            dist = step
+        return min(1.0, dist[observed:].sum())
 
     results = []
     for gamma in gamma_range:
-        # Under hidden bias of magnitude gamma, the p-value bounds shift
-        # Simplified approximation using the odds ratio adjustment
-        adjusted_p_upper = min(p_value * gamma, 1.0)
-        adjusted_p_lower = max(p_value / gamma, 0.0)
-
+        p_upper = upper_tail(gamma / (1 + gamma))
         results.append({
             "gamma": gamma,
-            "p_lower": round(adjusted_p_lower, 4),
-            "p_upper": round(adjusted_p_upper, 4),
-            "significant_at_05": adjusted_p_upper < 0.05,
+            "p_lower": upper_tail(1 / (1 + gamma)),
+            "p_upper": p_upper,
+            "significant_at_05": p_upper < 0.05,
         })
 
     return {
-        "observed_diff": round(diff, 3),
-        "observed_t": round(t_stat, 3),
-        "observed_p": round(p_value, 4),
+        "n_pairs": len(diff),
+        "observed_diff": round(diff.mean(), 3),
+        "signed_rank": observed / 2,
         "bounds": pd.DataFrame(results),
     }
 
@@ -111,11 +133,15 @@ if __name__ == "__main__":
     treated = post[post["treatment"] == 1]["outcome"].values
     control = post[post["treatment"] == 0]["outcome"].values
 
+    # Pair each treated household with the control whose outcome was closest to
+    # its own before the programme, by lining both groups up in that order.
     print("=== Rosenbaum Bounds ===")
-    bounds = rosenbaum_bounds(treated, control)
-    print(f"  Observed difference: {bounds['observed_diff']}")
-    print(f"  Observed p-value: {bounds['observed_p']}")
-    print(bounds["bounds"].to_string(index=False))
+    by_baseline = post.sort_values("baseline_outcome")
+    bounds = rosenbaum_bounds(by_baseline.loc[by_baseline["treatment"] == 1, "outcome"],
+                              by_baseline.loc[by_baseline["treatment"] == 0, "outcome"])
+    print(f"  Matched pairs: {bounds['n_pairs']}")
+    print(f"  Mean difference: {bounds['observed_diff']}")
+    print(bounds["bounds"].round(4).to_string(index=False))
 
     print("\n=== Placebo Tests ===")
     pre = df[df["post"] == 0]

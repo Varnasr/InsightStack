@@ -27,17 +27,24 @@ import sys
 import numpy as np
 import pandas as pd
 
-# Field names in the MoSPI README for PLFS January-December 2022. Names are
-# stable across recent rounds; byte positions are not, which is why they are
-# read from the layout rather than written here.
-WEIGHT_FIELD = "MLTS"
+# Field names in MoSPI's READMEs, matched without regard to case. The multiplier
+# is MLTS in the 2021 release and MULT in the current files for 2022 to 2025.
+# Byte positions move between rounds, which is why they are read from the layout
+# rather than written here.
+WEIGHT_FIELDS = ("MLTS", "MULT")
 SUBSAMPLE_FSU_FIELD = "NSS"
 COMBINED_FSU_FIELD = "NSC"
+QUARTERS_FIELD = "NO_QTR"
 
 # The common primary key, in the order MoSPI lists it. Lengths are taken from
 # the layout at run time; these are the field names to look for.
 KEY_FIELDS = ["Quarter", "FSU_Serial_No", "Hamlet_Group_Sub_Block_No",
               "Second_Stage_Stratum_No", "Sample_Household_No"]
+
+# From January 2025 the key is month, visit, sector, FSU, second stage stratum
+# and household, with no hamlet group. These are the names in the Field_Name
+# column of MoSPI's own 2025 layout.
+KEY_FIELDS_2025 = ["month", "visit", "sec", "mfsu", "sss", "ssu"]
 
 LAYOUT_COLUMNS = ["block", "name", "start", "length", "decimals", "label"]
 
@@ -61,11 +68,18 @@ def read_layout(path: str, sheet=0) -> pd.DataFrame:
     most common source of a silently misread file: Python slices from 0, so a
     field at position 32 of length 5 is characters [31:36], not [32:37]. Reading
     one byte late produces numbers rather than an error.
+
+    MoSPI's workbooks hold one sheet per data file, so pass `sheet` by name
+    ("CHHV1") when reading the workbook directly.
     """
     if path.lower().endswith((".xlsx", ".xls")):
         raw = pd.read_excel(path, sheet_name=sheet)
     else:
         raw = pd.read_csv(path)
+
+    keys = [str(c).strip().lower().replace("_", " ") for c in raw.columns]
+    # The 2025 layout has both a Full Name (a description) and a Field_Name.
+    full_name = "label" if "field name" in keys else "name"
 
     rename = {}
     for col in raw.columns:
@@ -74,7 +88,10 @@ def read_layout(path: str, sheet=0) -> pd.DataFrame:
             rename[col] = "block"
         elif key in ("name", "field name", "column name", "variable", "variable name"):
             rename[col] = "name"
-        elif key in ("start", "byte position", "position from", "from", "start position"):
+        elif key == "full name":
+            rename[col] = full_name
+        elif key in ("start", "byte position", "byte position (start)", "position from",
+                     "from", "start position"):
             rename[col] = "start"
         elif key in ("length", "size", "bytes", "field length"):
             rename[col] = "length"
@@ -153,12 +170,13 @@ def read_fixed_width(path: str, layout: pd.DataFrame, block=None, columns=None,
     Reading only what you need matters: the person file for a single year runs
     to several hundred thousand records.
     """
-    spec = layout
+    whole = spec = layout
     if block is not None:
         spec = spec[spec["block"].astype(str) == str(block)]
         if spec.empty:
             available = sorted(layout["block"].astype(str).unique())
             raise PLFSError(f"No block {block!r} in the layout. Available: {available}")
+        whole = spec
     if columns is not None:
         wanted = list(columns)
         present = set(spec["name"])
@@ -176,10 +194,10 @@ def read_fixed_width(path: str, layout: pd.DataFrame, block=None, columns=None,
     names = spec["name"].tolist()
 
     df = pd.read_fwf(path, colspecs=colspecs, names=names, dtype=str, header=None)
-    check_record_length(path, layout, quiet=quiet)
+    check_record_length(path, whole, quiet=quiet)
 
     for col in names:
-        df[col] = pd.to_numeric(df[col].str.strip(), errors="coerce")
+        df[col] = _numeric_or_text(df[col])
 
     if apply_decimals:
         df = apply_implied_decimals(df, spec, quiet=quiet)
@@ -188,17 +206,48 @@ def read_fixed_width(path: str, layout: pd.DataFrame, block=None, columns=None,
     return df
 
 
+def _numeric_or_text(raw: pd.Series) -> pd.Series:
+    """Make a column numeric, unless that would throw away what is in it.
+
+    Quarter is stored as Q1 to Q4 and visit as V1, so coercing every field to a
+    number empties them without an error, and a household key built afterwards has
+    no quarter in it. A column with any non-numeric entry is returned as text.
+    """
+    text = raw.str.strip()
+    text = text.mask(text == "")
+    number = pd.to_numeric(text, errors="coerce")
+    if (number.isna() & text.notna()).any():
+        return text
+    return number
+
+
+def _find_field(df: pd.DataFrame, *names):
+    """The first column whose name matches one of `names`, ignoring case."""
+    by_key = {str(c).strip().upper(): c for c in df.columns}
+    for name in names:
+        if name.upper() in by_key:
+            return by_key[name.upper()]
+    return None
+
+
 def apply_implied_decimals(df: pd.DataFrame, spec: pd.DataFrame,
                            quiet: bool = False) -> pd.DataFrame:
     """Divide each field by ten to the power of its declared decimal places.
 
-    PLFS stores decimals implicitly: MLTS is ten bytes holding a number with two
-    implied decimal places, so the characters 0000123456 mean 1234.56. The scale
-    comes from the layout rather than from anything in this script, so it stays
-    right when a round changes it.
+    The scale comes from the layout rather than from anything in this script.
+
+    The multiplier is the exception and is always left as stored. It has two
+    implied decimal places, and the division by 100 in MoSPI's weight rule is
+    what restores them. Scaling it here as well would divide it by 100 twice and
+    make every population total a hundred times too small.
     """
     df = df.copy()
     for row in spec.itertuples():
+        if row.name.upper() in WEIGHT_FIELDS:
+            if row.decimals and not quiet:
+                print(f"  {row.name}: left as stored; apply_weight divides it by 100",
+                      file=sys.stderr)
+            continue
         if row.decimals and row.name in df.columns:
             df[row.name] = df[row.name] / (10 ** int(row.decimals))
             if not quiet:
@@ -222,19 +271,15 @@ def check_record_length(path: str, layout: pd.DataFrame, quiet: bool = False) ->
 # Weights
 # ---------------------------------------------------------------------------
 
-def apply_weight(df: pd.DataFrame, kind: str = "combined", weight_field: str = WEIGHT_FIELD,
-                 quiet: bool = False) -> pd.DataFrame:
-    """Add the final weight, following MoSPI's rule rather than dividing by 100.
+def apply_weight(df: pd.DataFrame, kind: str = "combined", weight_field: str = None,
+                 period: str = "annual", quiet: bool = False) -> pd.DataFrame:
+    """Add the final weight, following the rule MoSPI gives for the round.
 
-    From the README shipped with the data:
+    kind="combined" and kind="subsample" are for data collected up to December
+    2024, when the sample was drawn as two interpenetrating sub-samples:
 
-        For generating sub-sample wise estimate for the Calendar Year, weight
-        may be applied as follows:
-             Final Weight = MLTS/100
-        For generating combined estimate for the Calendar Year (taking both the
-        subsamples together), weights may be applied as follows:
-             Final weight = MLTS/100   if NSS=NSC
-                          = MLTS/200   otherwise.
+        sub-sample estimate:  MULT/100
+        combined estimate:    MULT/100 if NSS=NSC, MULT/200 otherwise
 
     NSS is the number of first stage units surveyed in the sub-sample within a
     second stage stratum; NSC is the same count for both sub-samples combined.
@@ -243,39 +288,91 @@ def apply_weight(df: pd.DataFrame, kind: str = "combined", weight_field: str = W
     population exactly where the sub-samples differ, and does so silently: the
     ratios and rates barely move, so a labour force participation rate looks
     fine while every employment total is wrong.
+
+    The READMEs for 2022 to 2024 also divide by NO_QTR, the number of quarters in
+    which the stratum contributed a sample. That is applied when period="annual"
+    and the field is present. Use period="quarter" for an estimate of one quarter
+    from a July to June file.
+
+    The READMEs for 2021 and 2023 give this weight for each half-yearly panel and
+    say the calendar-year estimate is the simple average of the two panels'
+    estimates. For those files estimate each panel and average the two.
+
+    kind="full" is for data collected from January 2025. The redesigned survey
+    has no sub-samples and no NSS, and the weight is MULT/100 for every record.
+
+    The multiplier must be as stored in the file. A multiplier with a fractional
+    part has already been divided by 100 and is refused.
     """
-    if kind not in ("combined", "subsample"):
-        raise PLFSError("kind must be 'combined' or 'subsample'")
-    if weight_field not in df.columns:
+    if kind not in ("combined", "subsample", "full"):
+        raise PLFSError("kind must be 'combined', 'subsample' or 'full'")
+    if period not in ("annual", "quarter"):
+        raise PLFSError("period must be 'annual' or 'quarter'")
+    field = weight_field or _find_field(df, *WEIGHT_FIELDS)
+    if field is None or field not in df.columns:
         raise PLFSError(
-            f"{weight_field} is not in the DataFrame, so no weighted estimate is "
-            "possible. Include it in the fields you read."
+            f"{weight_field or ' or '.join(WEIGHT_FIELDS)} is not in the DataFrame, so "
+            "no weighted estimate is possible. Include it in the fields you read."
         )
 
     df = df.copy()
-    mlts = pd.to_numeric(df[weight_field], errors="coerce")
+    mult = pd.to_numeric(df[field], errors="coerce")
+    if (mult.dropna() % 1 != 0).any():
+        raise PLFSError(
+            f"{field} has a fractional part, so it has been divided by 100 already. "
+            "The rule below divides it by 100 itself; pass it as stored in the file."
+        )
 
-    if kind == "subsample":
-        df["weight"] = mlts / 100.0
+    nss_field = _find_field(df, SUBSAMPLE_FSU_FIELD)
+    nsc_field = _find_field(df, COMBINED_FSU_FIELD)
+
+    if kind == "full":
+        if nss_field is not None:
+            raise PLFSError(
+                f"{nss_field} is in the data, so this file has sub-samples and dates "
+                "from before January 2025. Use kind='combined' or kind='subsample'."
+            )
+        df["weight"] = mult / 100.0
         if not quiet:
-            print("  sub-sample weight: MLTS/100", file=sys.stderr)
+            print(f"  full-sample weight: {field}/100", file=sys.stderr)
         return df
 
-    for field in (SUBSAMPLE_FSU_FIELD, COMBINED_FSU_FIELD):
-        if field not in df.columns:
+    if kind == "subsample":
+        halved = pd.Series(False, index=df.index)
+    else:
+        if nss_field is None or nsc_field is None:
+            absent = SUBSAMPLE_FSU_FIELD if nss_field is None else COMBINED_FSU_FIELD
             raise PLFSError(
                 f"A combined estimate needs {SUBSAMPLE_FSU_FIELD} and "
-                f"{COMBINED_FSU_FIELD} to decide between MLTS/100 and MLTS/200, and "
-                f"{field} is missing. Read it in, or pass kind='subsample' if that "
-                "is really what you want."
+                f"{COMBINED_FSU_FIELD} to decide between {field}/100 and {field}/200, "
+                f"and {absent} is missing. Read it in. Data collected from January 2025 "
+                f"has no {SUBSAMPLE_FSU_FIELD}: use kind='full' for that."
             )
-    nss = pd.to_numeric(df[SUBSAMPLE_FSU_FIELD], errors="coerce")
-    nsc = pd.to_numeric(df[COMBINED_FSU_FIELD], errors="coerce")
-    halved = nss.ne(nsc)
-    df["weight"] = np.where(halved, mlts / 200.0, mlts / 100.0)
+        nss = pd.to_numeric(df[nss_field], errors="coerce")
+        nsc = pd.to_numeric(df[nsc_field], errors="coerce")
+        blank = int((nss.isna() | nsc.isna()).sum())
+        if blank:
+            raise PLFSError(f"{blank:,} records have no {nss_field} or {nsc_field}, so "
+                            "the rule cannot be applied to them.")
+        halved = nss.ne(nsc)
+    df["weight"] = np.where(halved, mult / 200.0, mult / 100.0)
+
+    note = ""
+    if period == "annual":
+        qtr_field = _find_field(df, QUARTERS_FIELD)
+        if qtr_field is not None:
+            quarters = pd.to_numeric(df[qtr_field], errors="coerce")
+            if not quarters.between(1, 4).all():
+                raise PLFSError(f"{qtr_field} should run from 1 to 4 and does not. "
+                                "Check that the layout is from the same round.")
+            df["weight"] = df["weight"] / quarters
+            note = f", divided by {qtr_field}"
+        else:
+            note = (f". There is no {QUARTERS_FIELD} in the data; the READMEs for 2022 "
+                    "to 2024 need it for an annual estimate")
     if not quiet:
-        print(f"  combined weight: MLTS/100 for {int((~halved).sum()):,} records, "
-              f"MLTS/200 for {int(halved.sum()):,} where NSS differs from NSC",
+        print(f"  {kind} weight: {field}/100 for {int((~halved).sum()):,} records, "
+              f"{field}/200 for {int(halved.sum()):,} where NSS differs from NSC{note}",
               file=sys.stderr)
     return df
 
@@ -284,15 +381,29 @@ def apply_weight(df: pd.DataFrame, kind: str = "combined", weight_field: str = W
 # Keys and merging
 # ---------------------------------------------------------------------------
 
+def _key_part(col: pd.Series, width: int) -> pd.Series:
+    if pd.api.types.is_numeric_dtype(col):
+        text = col.astype("Int64").astype("string")
+    else:
+        text = col.astype("string").str.strip()
+    if (text.str.len() > width).any():
+        raise PLFSError(f"{col.name} has values longer than the {width} bytes the "
+                        "layout gives it.")
+    return text.str.zfill(width).fillna("_" * width)
+
+
 def build_key(df: pd.DataFrame, layout: pd.DataFrame, fields=None,
               name: str = "hhid") -> pd.DataFrame:
     """Build the household key by zero-padding each part to its layout length.
 
-    MoSPI's common primary key is Quarter, FSU serial number, hamlet group or
-    sub-block, second stage stratum and sample household number. Concatenating
+    Up to December 2024 MoSPI's common primary key is Quarter, FSU serial number,
+    hamlet group or sub-block, second stage stratum and sample household number.
+    From January 2025 it is KEY_FIELDS_2025. Concatenating
     them without padding to the declared field width collapses distinct
     households onto one key: FSU 1234 with household 5 and FSU 12345 with
     household nothing both read as "12345". The merge then succeeds and is wrong.
+
+    A blank part is written as underscores, so it stays visible in the key.
     """
     fields = list(fields or KEY_FIELDS)
     widths = dict(zip(layout["name"], layout["length"]))
@@ -305,7 +416,7 @@ def build_key(df: pd.DataFrame, layout: pd.DataFrame, fields=None,
         width = int(widths.get(field, 0))
         if width < 1:
             raise PLFSError(f"No length for key field {field!r} in the layout.")
-        parts.append(df[field].fillna(-1).astype("int64").astype(str).str.zfill(width))
+        parts.append(_key_part(df[field], width))
     out = df.copy()
     out[name] = parts[0]
     for part in parts[1:]:
@@ -346,16 +457,20 @@ def main(argv=None) -> int:
     p.add_argument("data", help="PLFS fixed-width text file, e.g. CHHV1.txt")
     p.add_argument("--block", default=None, help="Block of the schedule to read")
     p.add_argument("--fields", nargs="*", default=None, help="Field names to read")
-    p.add_argument("--weight", choices=["combined", "subsample", "none"], default="combined")
+    p.add_argument("--sheet", default=0, help="Sheet of the layout workbook, e.g. CHHV1")
+    p.add_argument("--weight", choices=["combined", "subsample", "full", "none"],
+                   default="combined",
+                   help="combined or subsample up to December 2024, full from January 2025")
+    p.add_argument("--period", choices=["annual", "quarter"], default="annual")
     p.add_argument("--out", default=None, help="Write the result to this CSV")
     a = p.parse_args(argv)
 
     try:
-        layout = read_layout(a.layout)
+        layout = read_layout(a.layout, sheet=a.sheet)
         print(f"  layout: {len(layout)} fields, {layout['end'].max()} bytes", file=sys.stderr)
         df = read_fixed_width(a.data, layout, block=a.block, columns=a.fields)
         if a.weight != "none":
-            df = apply_weight(df, kind=a.weight)
+            df = apply_weight(df, kind=a.weight, period=a.period)
     except PLFSError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

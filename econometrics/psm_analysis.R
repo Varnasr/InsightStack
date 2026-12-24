@@ -2,6 +2,8 @@
 # Uses MatchIt for flexible matching methods
 #
 # Requirements: tidyverse, MatchIt
+#
+# Run with Rscript, or source it from this folder.
 
 library(tidyverse)
 
@@ -13,10 +15,12 @@ if (!requireNamespace("MatchIt", quietly = TRUE)) {
   library(MatchIt)
 }
 
-# Load baseline data
-data_path <- file.path(dirname(sys.frame(1)$ofile), "sample_program_data.csv")
+# The post-period rows carry both the outcome and the covariates
+script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+data_path <- file.path(if (length(script)) dirname(script[1]) else ".",
+                       "sample_program_data.csv")
 df <- read_csv(data_path, show_col_types = FALSE) %>%
-  filter(post == 0)
+  filter(post == 1)
 
 cat("=== Data Summary ===\n")
 cat(sprintf("Treatment: %d, Control: %d\n",
@@ -46,7 +50,7 @@ if (requireNamespace("MatchIt", quietly = TRUE)) {
   cat(sprintf("Matched observations: %d\n", nrow(matched_data)))
 
   # ATT on matched sample
-  att_model <- lm(baseline_outcome ~ treatment, data = matched_data)
+  att_model <- lm(outcome ~ treatment, weights = weights, data = matched_data)
   cat(sprintf("\nATT: %.3f (SE: %.3f)\n",
               coef(att_model)["treatment"],
               summary(att_model)$coefficients["treatment", "Std. Error"]))
