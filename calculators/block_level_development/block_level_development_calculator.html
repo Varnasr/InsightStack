@@ -45,18 +45,18 @@
       <h2 class="sr">Inputs</h2>
       <div class="field">
         <label for="districtPop">District population</label>
-        <input type="number" id="districtPop" name="districtPop" placeholder="e.g. 600000" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="districtPop" name="districtPop" min="1" placeholder="e.g. 600000" inputmode="decimal">
+        <span class="err">Enter a number, 1 or more</span>
       </div>
       <div class="field">
         <label for="blockPop">Block population</label>
-        <input type="number" id="blockPop" name="blockPop" placeholder="e.g. 75000" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="blockPop" name="blockPop" min="1" placeholder="e.g. 75000" inputmode="decimal">
+        <span class="err">Enter a number from 1 up to the district population</span>
       </div>
       <div class="field">
         <label for="districtValue">District value of the indicator</label>
-        <input type="number" id="districtValue" name="districtValue" placeholder="e.g. 30" inputmode="decimal">
-        <span class="hint">Whatever you are disaggregating: primary health centres, schools, sanctioned posts.</span><span class="err">Enter a number</span>
+        <input type="number" id="districtValue" name="districtValue" min="0" placeholder="e.g. 30" inputmode="decimal">
+        <span class="hint">Whatever you are disaggregating: primary health centres, schools, sanctioned posts.</span><span class="err">Enter a number, 0 or more</span>
       </div>
 
       <div class="actions">
@@ -64,7 +64,7 @@
         <button type="reset" class="btn">Reset</button>
       </div>
     </div>
-    <div class="out">
+    <div class="out" aria-live="polite">
       <h2>Result</h2>
       <div id="res" class="res" hidden></div>
       <p class="empty" id="empty">Fill in the fields and select Calculate.</p>
@@ -95,7 +95,9 @@
     return Number(n).toLocaleString('en-IN', {minimumFractionDigits: d, maximumFractionDigits: d});
   }
   function mark(id, bad) {
-    document.getElementById(id).closest('.field').classList.toggle('bad', bad);
+    var el = document.getElementById(id);
+    el.closest('.field').classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
   }
 
   function render(rows) {
@@ -111,6 +113,7 @@
     res.hidden = true; empty.hidden = false;
     Array.prototype.forEach.call(form.querySelectorAll('.field'), function (f) {
       f.classList.remove('bad');
+      f.querySelector('input, select').removeAttribute('aria-invalid');
     });
   });
 
@@ -119,11 +122,13 @@
     var required = ["districtPop", "blockPop", "districtValue"];
     var bad = false;
     required.forEach(function (id) {
-      var v = num(id);
-      var missing = isNaN(v);
+      var v = num(id), el = document.getElementById(id);
+      var missing = isNaN(v) || (el.min !== '' && v < +el.min) || (el.max !== '' && v > +el.max);
       mark(id, missing);
       if (missing) bad = true;
     });
+    // A block cannot hold more people than its district.
+    if (!bad && num('blockPop') > num('districtPop')) { mark('blockPop', true); bad = true; }
     if (bad) { res.hidden = true; empty.hidden = false; return; }
     var dp = num('districtPop'), bp = num('blockPop'), dv = num('districtValue');
     var share = bp / dp;

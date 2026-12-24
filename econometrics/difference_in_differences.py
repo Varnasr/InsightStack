@@ -50,8 +50,11 @@ def estimate_did_with_covariates(df, covariates=None):
 
 def parallel_trends_test(df):
     """
-    Test parallel trends assumption using pre-treatment data only.
-    If treatment and control groups have similar pre-trends, DiD is valid.
+    Compare the two groups before treatment.
+
+    With one period before treatment, as in the sample data, this shows the gap
+    in levels and nothing about trends. DiD allows a gap in levels. Checking
+    trends takes two or more periods before treatment.
     """
     pre = df[df["post"] == 0]
     treat_mean = pre[pre["treatment"] == 1]["outcome"].mean()
@@ -89,7 +92,7 @@ def plot_did(df, output_path=None):
 if __name__ == "__main__":
     df = load_data()
 
-    print("=== Parallel Trends Test ===")
+    print("=== Before Treatment (levels; one period cannot show a trend) ===")
     trends = parallel_trends_test(df)
     for k, v in trends.items():
         print(f"  {k}: {v}")

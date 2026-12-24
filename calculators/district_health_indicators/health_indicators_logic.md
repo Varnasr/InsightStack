@@ -28,7 +28,7 @@ Each context input adjusts the factor slightly up or down:
 |-----------------------|---------|---------|---------|
 | Health Infra | 0.9 | 1.0 | 1.1 |
 | Road Access | 0.95 | 1.0 | 1.05 |
-| Tribal/SC/ST Density | 0.9 | 1.0 | 1.1 |
+| Tribal/SC/ST Density | 1.1 | 1.0 | 0.9 |
 
 The final adjustment is the product of all applicable factors.
 

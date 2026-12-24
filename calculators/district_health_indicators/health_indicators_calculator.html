@@ -45,8 +45,8 @@
       <h2 class="sr">Inputs</h2>
       <div class="field">
         <label for="stateValue">State NFHS indicator value (%)</label>
-        <input type="number" id="stateValue" name="stateValue" placeholder="e.g. 72.4" step="0.1" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="stateValue" name="stateValue" min="0" max="100" placeholder="e.g. 72.4" step="0.1" inputmode="decimal">
+        <span class="err">Enter a number from 0 to 100</span>
       </div>
       <div class="field">
         <label for="infra">Health infrastructure</label>
@@ -81,11 +81,11 @@
         <button type="reset" class="btn">Reset</button>
       </div>
     </div>
-    <div class="out">
+    <div class="out" aria-live="polite">
       <h2>Result</h2>
       <div id="res" class="res" hidden></div>
       <p class="empty" id="empty">Fill in the fields and select Calculate.</p>
-      <p class="assump">The three multipliers are judgement, not estimates: they are stated ranges applied multiplicatively, so the adjustment is at most &plusmn;27% of the state figure. Use it to think with, and cite NFHS district factsheets where they exist.</p>
+      <p class="assump">The three multipliers are judgement, not estimates: they are stated ranges applied multiplicatively, so the result runs from 23% below the state figure to 27% above it, and stops at 100%. Use it to think with, and cite NFHS district factsheets where they exist.</p>
     </div>
   </form>
 </main>
@@ -112,7 +112,9 @@
     return Number(n).toLocaleString('en-IN', {minimumFractionDigits: d, maximumFractionDigits: d});
   }
   function mark(id, bad) {
-    document.getElementById(id).closest('.field').classList.toggle('bad', bad);
+    var el = document.getElementById(id);
+    el.closest('.field').classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
   }
 
   function render(rows) {
@@ -128,6 +130,7 @@
     res.hidden = true; empty.hidden = false;
     Array.prototype.forEach.call(form.querySelectorAll('.field'), function (f) {
       f.classList.remove('bad');
+      f.querySelector('input, select').removeAttribute('aria-invalid');
     });
   });
 
@@ -136,15 +139,15 @@
     var required = ["stateValue"];
     var bad = false;
     required.forEach(function (id) {
-      var v = num(id);
-      var missing = isNaN(v);
+      var v = num(id), el = document.getElementById(id);
+      var missing = isNaN(v) || (el.min !== '' && v < +el.min) || (el.max !== '' && v > +el.max);
       mark(id, missing);
       if (missing) bad = true;
     });
     if (bad) { res.hidden = true; empty.hidden = false; return; }
     var sv = num('stateValue');
     var infra = num('infra'), roads = num('roads'), tribal = num('tribal');
-    var adjusted = sv * infra * roads * tribal;
+    var adjusted = Math.min(100, sv * infra * roads * tribal);
     render([
       {k: 'Estimated district value', v: fmt(adjusted, 1) + '%', lead: true},
       {k: 'State value', v: fmt(sv, 1) + '%'},

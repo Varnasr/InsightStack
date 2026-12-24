@@ -19,7 +19,8 @@ def load_data(path=None):
     if path is None:
         path = Path(__file__).parent / "sample_program_data.csv"
     df = pd.read_csv(path)
-    return df[df["post"] == 0].copy()  # Use baseline data only
+    # The post-period rows carry both the outcome and the covariates.
+    return df[df["post"] == 1].copy()
 
 
 def estimate_propensity_scores(df, covariates=None):
@@ -94,7 +95,7 @@ def assess_balance(df, matches_df, covariates=None):
     return pd.DataFrame(balance)
 
 
-def estimate_att(df, matches_df, outcome="baseline_outcome"):
+def estimate_att(df, matches_df, outcome="outcome"):
     """Estimate Average Treatment Effect on the Treated (ATT)."""
     treated = df[df["id"].isin(matches_df["treated_id"])]
     control = df[df["id"].isin(matches_df["control_id"])]

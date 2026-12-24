@@ -21,7 +21,7 @@ Each variable is scored between 0–1 and weighted to compute a composite risk s
 |--------------------------|--------|------------------|
 | Forest Cover (%) | 0.3 | <25% = high risk |
 | Drinking Water (%) | 0.3 | <60% = high risk |
-| Rainfall Deviation (mm) | 0.2 | >100mm = high |
+| Rainfall Deviation (mm, above or below normal) | 0.2 | >100mm = high |
 | Temperature Change (°C) | 0.2 | >1.5°C = high |
 
 Risk categories:
@@ -36,6 +36,6 @@ Risk categories:
 
 Forest cover = 21%, Water access = 55%, Rainfall dev = 120mm, Temp rise = 1.8°C
 
-→ Score = Weighted composite = 0.78 → High Fragility Risk
+→ Score = 0.3 + 0.3 + 0.2 + 0.2 = 1.0 → High Fragility Risk
 
 This helps local planners prioritize resilience and climate-linked planning.

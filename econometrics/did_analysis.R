@@ -1,12 +1,16 @@
 # Difference-in-Differences Analysis in R
 # Uses sample program evaluation data
 #
-# Requirements: tidyverse, fixest (for robust standard errors)
+# Requirements: tidyverse
+#
+# Run with Rscript, or source it from this folder.
 
 library(tidyverse)
 
 # Load data
-data_path <- file.path(dirname(sys.frame(1)$ofile), "sample_program_data.csv")
+script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+data_path <- file.path(if (length(script)) dirname(script[1]) else ".",
+                       "sample_program_data.csv")
 df <- read_csv(data_path, show_col_types = FALSE)
 
 # Basic DiD estimation
@@ -35,7 +39,7 @@ df %>%
   ) %>%
   print()
 
-# Event study plot (simple version with 2 periods)
+# Group means before and after
 means <- df %>%
   group_by(treatment, post) %>%
   summarise(outcome = mean(outcome), .groups = "drop")

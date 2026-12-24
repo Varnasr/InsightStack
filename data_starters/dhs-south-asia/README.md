@@ -30,6 +30,13 @@ character changes when DHS reissues a file, and it can be a digit: NFHS-4's
 individual recode is `IAIR74FL.DTA`. If you rename the file, pass the recode type
 explicitly instead.
 
+Registration has not always been open. The DHS Program lost its USAID funding in
+February 2025, and new data requests were suspended for part of that year. Since
+July 2025 a grant from the Gates Foundation has paid for the website, the data
+archive and the API, and the data are still free. Check
+[the programme's news page](https://dhsprogram.com/Who-We-Are/News-about-the-DHS-Program.cfm)
+if a request stalls.
+
 ## Which file you want
 
 | Recode | Contents | One row is | Weight |
@@ -160,7 +167,8 @@ does not.
 
 ## The surveys
 
-Pulled from the DHS Program API on 2026-09-08. Sample sizes are the counts DHS
+Pulled from the DHS Program API on 8 September 2026 and compared with it again on
+24 December 2026, when nothing had changed. Sample sizes are the counts DHS
 publishes for the survey, not the row count of any particular recode file.
 
 | Survey | Country | Round | Fieldwork | Released | Women 15-49 | Men |
@@ -199,6 +207,12 @@ as DHS recode files; the later Demographic and Health Surveys of 2006-07 and
 2016 were run by the Department of Census and Statistics and are obtained from
 them directly, in a different format. Afghanistan has a single round, 2015.
 
+NFHS-6 (2023-24) is not in the table. IIPS released its national and state fact
+sheets on 29 May 2026 and marks the results provisional. The DHS API did not list
+the survey on 24 December 2026, and no unit-level release was found that day. The
+fact sheets put stunting at 29.3 percent against 35.5 in NFHS-5, so the benchmark
+here is a check on NFHS-5 files only. Manipur was not covered.
+
 ## Files here
 
 | File | What it is |
@@ -210,7 +224,7 @@ them directly, in a different format. Afghanistan has a single round, 2015.
 | `surveys.csv` | The 28 South Asia surveys, from the DHS API |
 | `make_fixture.py` | Builds synthetic DHS-shaped files for testing |
 | `test_load_dhs.py` | 30 checks against those fixtures |
-| `test_load_dhs.R` | The same 33 checks in R, plus the survey design object |
+| `test_load_dhs.R` | The same 30 checks in R, plus three on the survey design object |
 | `benchmarks/` | Figures DHS published, to check your pipeline against |
 
 ## Testing
@@ -240,7 +254,11 @@ data.
 ## Sources
 
 - Survey list, fieldwork dates, release dates and sample sizes: DHS Program API,
-  `api.dhsprogram.com/rest/dhs/surveys`, retrieved 2026-09-08.
+  `api.dhsprogram.com/rest/dhs/surveys`, retrieved 2026-09-08 and
+  compared on 2026-12-24.
+- NFHS-6 release and figures: Press Information Bureau, releases
+  [2266600](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2266600) and
+  [2288850](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2288850).
 - Recode structure, variable naming and scale factors: *Guide to DHS Statistics*
   and the recode manual for each phase, published at
   [dhsprogram.com/publications](https://dhsprogram.com/publications/).

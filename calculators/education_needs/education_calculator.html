@@ -44,29 +44,29 @@
     <div class="in">
       <h2 class="sr">Inputs</h2>
       <div class="field">
-        <label for="population">School-age population (6&amp;ndash;14)</label>
-        <input type="number" id="population" name="population" placeholder="e.g. 82000" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <label for="population">School-age population (6&ndash;14)</label>
+        <input type="number" id="population" name="population" min="1" placeholder="e.g. 82000" inputmode="decimal">
+        <span class="err">Enter a number, 1 or more</span>
       </div>
       <div class="field">
         <label for="growth">Annual growth rate (%)</label>
-        <input type="number" id="growth" name="growth" placeholder="e.g. 1.85" step="0.01" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="growth" name="growth" min="-99" placeholder="e.g. 1.85" step="0.01" inputmode="decimal">
+        <span class="err">Enter a number above -100</span>
       </div>
       <div class="field">
         <label for="years">Years to project</label>
-        <input type="number" id="years" name="years" placeholder="e.g. 3" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="years" name="years" min="0" max="100" placeholder="e.g. 3" inputmode="decimal">
+        <span class="err">Enter a number from 0 to 100</span>
       </div>
       <div class="field">
         <label for="norm">Norm: students per school</label>
-        <input type="number" id="norm" name="norm" placeholder="e.g. 150" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="norm" name="norm" min="1" placeholder="e.g. 150" inputmode="decimal">
+        <span class="err">Enter a number, 1 or more</span>
       </div>
       <div class="field">
         <label for="currentSchools">Schools now</label>
-        <input type="number" id="currentSchools" name="currentSchools" placeholder="e.g. 530" inputmode="decimal">
-        <span class="err">Enter a number</span>
+        <input type="number" id="currentSchools" name="currentSchools" min="0" placeholder="e.g. 530" inputmode="decimal">
+        <span class="err">Enter a number, 0 or more</span>
       </div>
 
       <div class="actions">
@@ -74,7 +74,7 @@
         <button type="reset" class="btn">Reset</button>
       </div>
     </div>
-    <div class="out">
+    <div class="out" aria-live="polite">
       <h2>Result</h2>
       <div id="res" class="res" hidden></div>
       <p class="empty" id="empty">Fill in the fields and select Calculate.</p>
@@ -105,7 +105,9 @@
     return Number(n).toLocaleString('en-IN', {minimumFractionDigits: d, maximumFractionDigits: d});
   }
   function mark(id, bad) {
-    document.getElementById(id).closest('.field').classList.toggle('bad', bad);
+    var el = document.getElementById(id);
+    el.closest('.field').classList.toggle('bad', bad);
+    el.setAttribute('aria-invalid', bad ? 'true' : 'false');
   }
 
   function render(rows) {
@@ -121,6 +123,7 @@
     res.hidden = true; empty.hidden = false;
     Array.prototype.forEach.call(form.querySelectorAll('.field'), function (f) {
       f.classList.remove('bad');
+      f.querySelector('input, select').removeAttribute('aria-invalid');
     });
   });
 
@@ -129,8 +132,8 @@
     var required = ["population", "growth", "years", "norm", "currentSchools"];
     var bad = false;
     required.forEach(function (id) {
-      var v = num(id);
-      var missing = isNaN(v);
+      var v = num(id), el = document.getElementById(id);
+      var missing = isNaN(v) || (el.min !== '' && v < +el.min) || (el.max !== '' && v > +el.max);
       mark(id, missing);
       if (missing) bad = true;
     });

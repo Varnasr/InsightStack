@@ -61,8 +61,11 @@ def main():
     print("fixed-width reading")
     hh = L.read_fixed_width(HH, layout, block="household", quiet=True)
     check("all household records read", len(hh) == 240, f"{len(hh)}")
-    check("quarter is in range 1 to 4",
-          bool(hh["Quarter"].between(1, 4).all()), str(sorted(hh["Quarter"].unique())))
+    # The files store the quarter as Q1 to Q4. Coercing every field to a number
+    # emptied this column without an error and left the quarter out of the key.
+    check("quarter is kept as Q1 to Q4",
+          sorted(hh["Quarter"].unique()) == ["Q1", "Q2", "Q3", "Q4"],
+          str(sorted(hh["Quarter"].astype(str).unique())))
     check("sector is 1 or 2", set(hh["Sector"].unique()) <= {1, 2},
           str(sorted(hh["Sector"].unique())))
     check("household size is plausible",
@@ -75,13 +78,19 @@ def main():
           f"{hh['FSU_Serial_No'].min()}-{hh['FSU_Serial_No'].max()}")
 
     print("implied decimals")
-    check("MLTS divided by its two implied decimal places",
-          1 < hh["MLTS"].mean() < 100000 and hh["MLTS"].mean() < 10000,
-          f"mean {hh['MLTS'].mean():,.2f}")
+    # The multiplier has two implied decimals and the weight rule's division by
+    # 100 is what restores them. Scaling it on reading as well made every
+    # population total a hundred times too small.
     raw = L.read_fixed_width(HH, layout, block="household",
                              apply_decimals=False, quiet=True)
-    check("the raw field is exactly 100 times the scaled one",
-          bool(np.allclose(raw["MLTS"] / 100.0, hh["MLTS"])))
+    check("the multiplier is left as stored, though the layout declares 2 decimals",
+          bool((raw["MLTS"] == hh["MLTS"]).all()) and hh["MLTS"].mean() > 100000,
+          f"mean {hh['MLTS'].mean():,.2f}")
+    rupees = layout[layout["block"] == "household"].copy()
+    rupees.loc[rupees["name"] == "Household_Size", "decimals"] = 1
+    scaled = L.apply_implied_decimals(raw, rupees, quiet=True)
+    check("any other field is divided by its declared decimals",
+          bool(np.allclose(scaled["Household_Size"] * 10, raw["Household_Size"])))
     check("integer fields are left alone",
           bool((raw["Household_Size"] == hh["Household_Size"]).all()))
 
@@ -108,6 +117,37 @@ def main():
           naive_total > correct_total * 1.2,
           f"{naive_total:,.0f} against {correct_total:,.0f}")
 
+    # The total itself, worked out from the text of the file and nothing else.
+    by_hand = 0.0
+    with open(HH, encoding="ascii") as fh:
+        for line in fh:
+            nss, nsc, mlts = int(line[21:24]), int(line[24:27]), int(line[27:37])
+            by_hand += mlts / (100 if nss == nsc else 200)
+    check("the sum of weights matches one computed from the raw bytes",
+          abs(combined["weight"].sum() - by_hand) < 1e-6,
+          f"{combined['weight'].sum():,.2f} against {by_hand:,.2f}")
+
+    already = hh.assign(MLTS=hh["MLTS"] / 100.0)
+    try:
+        L.apply_weight(already, kind="combined", quiet=True)
+        check("a multiplier already divided by 100 is refused", False, "it was accepted")
+    except L.PLFSError:
+        check("a multiplier already divided by 100 is refused", True)
+
+    # The READMEs for 2022 to 2024 divide an annual weight by NO_QTR.
+    with_qtr = hh.assign(No_Qtr=[1 + i % 4 for i in range(len(hh))])
+    annual = L.apply_weight(with_qtr, kind="combined", quiet=True)
+    check("an annual weight is divided by NO_QTR where the file has it",
+          bool(np.allclose(annual["weight"] * with_qtr["No_Qtr"], combined["weight"])))
+    quarter = L.apply_weight(with_qtr, kind="combined", period="quarter", quiet=True)
+    check("a single quarter's weight is not divided by NO_QTR",
+          bool(np.allclose(quarter["weight"], combined["weight"])))
+    try:
+        L.apply_weight(with_qtr.assign(No_Qtr=0), kind="combined", quiet=True)
+        check("a NO_QTR outside 1 to 4 is refused", False, "it was accepted")
+    except L.PLFSError:
+        check("a NO_QTR outside 1 to 4 is refused", True)
+
     no_nsc = hh.drop(columns=["NSC"])
     try:
         L.apply_weight(no_nsc, kind="combined", quiet=True)
@@ -122,6 +162,8 @@ def main():
     check("every key is the same length",
           set(hh_keyed["hhid"].str.len()) == {expected_width},
           str(sorted(set(hh_keyed["hhid"].str.len()))))
+    check("the key starts with the quarter",
+          set(hh_keyed["hhid"].str[:2]) == {"Q1", "Q2", "Q3", "Q4"})
     check("keys are unique in the household file",
           not hh_keyed["hhid"].duplicated().any(),
           f"{int(hh_keyed['hhid'].duplicated().sum())} duplicates")
@@ -163,6 +205,33 @@ def main():
     check("record length matches the layout",
           L.check_record_length(HH, layout[layout["block"] == "household"],
                                 quiet=True) == 37)
+
+    print("the design used from January 2025")
+    hh25_layout = L.read_layout(os.path.join(FIX, "layout_2025_CHHV1.csv"))
+    per25_layout = L.read_layout(os.path.join(FIX, "layout_2025_CPERV1.csv"))
+    check("MoSPI's 2025 column headings are read as they are",
+          int(hh25_layout.set_index("name").loc["mult", "start"]) == 188
+          and int(per25_layout["end"].max()) == 371)
+    hh25 = L.read_fixed_width(os.path.join(FIX, "CHHV1_2025.txt"), hh25_layout, quiet=True)
+    per25 = L.read_fixed_width(os.path.join(FIX, "CPERV1_2025.txt"), per25_layout, quiet=True)
+    full = L.apply_weight(hh25, kind="full", quiet=True)
+    check("the 2025 weight is MULT/100 for every record",
+          len(full) == 576 and bool(np.allclose(full["weight"], hh25["mult"] / 100.0)))
+    for label, frame, kind in (("a sub-sample rule is refused for a 2025 file", hh25, "combined"),
+                               ("the 2025 rule is refused for an earlier file", hh, "full")):
+        try:
+            L.apply_weight(frame, kind=kind, quiet=True)
+            check(label, False, "it computed a weight")
+        except L.PLFSError:
+            check(label, True)
+    key25 = L.build_key(full, hh25_layout, fields=L.KEY_FIELDS_2025)
+    merged25 = L.merge_person_household(
+        L.build_key(per25, per25_layout, fields=L.KEY_FIELDS_2025), key25, quiet=True)
+    counted25 = merged25.groupby("hhid").size()
+    size25 = key25.set_index("hhid")["hh_size"].reindex(counted25.index)
+    check("2025 household size equals the number of person records",
+          len(counted25) == 576 and bool((counted25 == size25).all()),
+          f"{int((counted25 != size25).sum())} households disagree")
 
     print()
     if failures:

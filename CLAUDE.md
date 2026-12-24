@@ -45,14 +45,15 @@ python test_load_dhs.py     # 30 checks
 Rscript test_load_dhs.R     # 33: the same ones plus the survey design object
 
 cd ../plfs-india && python make_fixture.py --outdir fixtures
-python test_load_plfs.py    # 28 checks
-Rscript test_load_plfs.R    # the same 28
+python test_load_plfs.py    # 38 checks
+Rscript test_load_plfs.R    # the same 38
 
 python -m network_effects_sni.test_network_effects       # 17 tests
 python data_validation/test_data_validation.py           # 18
 python label_variables/test_label_variables.py           # 8
 python survey_to_codebook/test_survey_to_codebook.py     # 9
 python replication/test_replication.py                   # 4; Rscript replication/run_regression.R for the cross-check
+python econometrics/test_econometrics.py                 # 8 checks
 ```
 
 Stata has no free runtime, so the `.do` files are the only untested ones. Each
@@ -67,10 +68,18 @@ plainly rather than implying otherwise.
 - **DHS anthropometry** flags sit at 9990 and above and must be dropped *before*
   the values are divided by 100, not after. Getting this backwards turns flagged
   children into plausible z-scores and lowers your stunting rate.
-- **PLFS weights** are not `MLTS/100`. For a combined estimate it is `MLTS/100`
-  only where `NSS = NSC`, and `MLTS/200` otherwise. The blanket rule inflates the
-  population wherever the sub-samples differ, silently, because ratios barely
-  move.
+- **PLFS weights depend on the design.** Up to December 2024 a combined estimate
+  uses `MULT/100` only where `NSS = NSC` and `MULT/200` otherwise, divided by
+  `NO_QTR` for an annual estimate from the 2022 to 2024 files. From January 2025
+  there are no sub-samples and no `NSS`, and it is `MULT/100` throughout.
+- **The PLFS division by 100 is the implied decimal.** Until 24 December 2026 the
+  loaders also scaled the multiplier on reading, so every total was a hundred
+  times too small, and the suite agreed because its expected totals came from the
+  same code. The total is now also computed from the raw bytes of the fixture.
+- **PLFS holds letters.** Quarter is `Q1` to `Q8`. Coercing every field to a
+  number emptied it, and the household key lost its quarter without an error.
+  The fixture stored the quarter as a digit, so nothing here could see it. A
+  fixture has to copy the documented format, quirks included.
 - **Published tables are the check.** `data_starters/dhs-south-asia/benchmarks/`
   holds the figures DHS published. Reproducing them is the only cheap proof a
   pipeline is right end to end.
@@ -109,6 +118,16 @@ CI here installs unpinned pandas, so it would have shipped. And the bundled
 `survey_to_codebook/input/survey.xlsx` named a choice list `hobby` that the
 form referenced as `hobbies`; the old notebook printed an empty list without
 comment, the new tool reported it on first run, and the sample is fixed.
+
+## econometrics, corrected 24 December 2026
+
+`rosenbaum_bounds` multiplied an unpaired t-test p-value by gamma, which is not
+the method and called the sample result robust at gamma 3. It is now the exact
+signed-rank bound for matched pairs, and the same data lose significance at 1.25.
+The 2SLS standard errors came from OLS on the fitted values, 3.50 where the right
+figure is 0.55, and the instrument's F was the F of the whole regression. The PSM
+demonstration estimated an effect on the outcome measured before treatment. The
+tests hold the first two to closed forms. DiD, PSM and RDD have no tests.
 
 ## network_effects_sni
 

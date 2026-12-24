@@ -12,11 +12,11 @@ Site: [varnasr.github.io/InsightStack](https://varnasr.github.io/InsightStack/).
 
 | Directory | What it does | Language |
 | --- | --- | --- |
-| `data_starters/` | Loaders for DHS (28 surveys, seven South Asian countries) and PLFS (India) that open the files as distributed, with the weight and scale rules applied. Tested on synthetic fixtures; no data ships | Stata, R, Python |
+| `data_starters/` | Loaders for DHS (28 surveys, seven South Asian countries) and PLFS (India) that open the files as distributed, with the weight and scale rules applied, including the PLFS design used from January 2025. Tested on synthetic fixtures; no data ships | Stata, R, Python |
 | `calculators/` | Six browser calculators for district planning: population projection, school needs, banking access, district health indicators, block-level estimates, environmental fragility | HTML, JavaScript |
-| `econometrics/` | Difference-in-differences, propensity score matching, instrumental variables, regression discontinuity, sensitivity analysis, with sample data | Python, R |
-| `stata_snippets/` | 44 do-files: data management, descriptives, regression, impact evaluation, graphs, survey settings | Stata |
-| `spss_scripts/` | 20 files: cleaning, recoding, tabulation, regression, Excel export | SPSS |
+| `econometrics/` | Difference-in-differences, propensity score matching, instrumental variables, regression discontinuity, sensitivity analysis, with sample data. 8 checks on 2SLS and Rosenbaum bounds | Python, R |
+| `stata_snippets/` | 38 do-files: data management, descriptives, regression, impact evaluation, graphs, survey settings | Stata |
+| `spss_scripts/` | 17 syntax files: cleaning, recoding, tabulation, regression, Excel export | SPSS |
 | `network_effects_sni/` | Centrality, peer association with leave-one-out means, and threshold diffusion for self-help group data. 17 tests | Python |
 | `data_validation/` | Checks from a data dictionary: duplicates, required fields, ranges, allowed values, types, column set, cross-file ids. One row per problem. 18 tests | Python; Stata, R, SPSS companions |
 | `label_variables/` | Variable and value labels from a dictionary, written into `.dta` and `.sav`. 8 tests | Python; Stata, R, SPSS companions |
@@ -36,7 +36,7 @@ Site: [varnasr.github.io/InsightStack](https://varnasr.github.io/InsightStack/).
 | `KM_tools/` | Folder structure, README template, file naming, tagging |
 | `taguette_coding/` | One focus group coded in Taguette, with the method |
 | `visual_ethnography_descript/` | Recorded interviews: consent, transcription, clips, quotes |
-| `learning_library/` | PDFs and guides in five categories |
+| `learning_library/` | Books, guides, workbooks, MEL resources and example scripts |
 
 ## Tests
 
@@ -50,6 +50,7 @@ python data_validation/test_data_validation.py
 python label_variables/test_label_variables.py
 python survey_to_codebook/test_survey_to_codebook.py
 python replication/test_replication.py
+python econometrics/test_econometrics.py
 ```
 
 All of these run in CI on every pull request. The Stata files are not

@@ -25,7 +25,10 @@ def load_data(path=None):
 def sharp_rdd(df, outcome="outcome", running="running_var", cutoff=0.0):
     """
     Estimate sharp RDD effect using local linear regression.
-    Treatment is assigned when running_var < cutoff.
+
+    The coefficient on `above` is the jump in the outcome from just below the
+    cutoff to just above it. In the sample data the programme goes to units BELOW
+    the cutoff, so the effect of the programme is minus that coefficient.
     """
     df = df.copy()
     df["above"] = (df[running] >= cutoff).astype(int)
@@ -49,9 +52,11 @@ def sharp_rdd_with_bandwidth(df, bandwidth=3.0, outcome="outcome", running="runn
 
 def mccrary_density_test(df, running="running_var", cutoff=0.0, bins=20):
     """
-    Simple density test around the cutoff.
-    If units can manipulate the running variable, we'd see a discontinuity in density.
-    Returns bin counts below and above the cutoff.
+    Count units on each side of the cutoff.
+
+    This is a first look and falls well short of McCrary's test, which
+    compares the estimated density just either side of the cutoff. For a real
+    analysis use the rddensity package.
     """
     below = df[df[running] < cutoff][running]
     above = df[df[running] >= cutoff][running]
@@ -98,7 +103,7 @@ def plot_rdd(df, outcome="outcome", running="running_var", cutoff=0.0, output_pa
 if __name__ == "__main__":
     df = load_data()
 
-    print("=== McCrary Density Test ===")
+    print("=== Counts on Each Side of the Cutoff ===")
     density = mccrary_density_test(df)
     for k, v in density.items():
         print(f"  {k}: {v}")
@@ -106,7 +111,8 @@ if __name__ == "__main__":
     print("\n=== Sharp RDD Estimation ===")
     model = sharp_rdd(df)
     print(model.summary().tables[1])
-    print(f"\n  RDD Effect (above coefficient): {model.params['above']:.2f}")
+    print(f"\n  Jump at the cutoff (above coefficient): {model.params['above']:.2f}")
+    print(f"  Effect of the programme, given below the cutoff: {-model.params['above']:.2f}")
     print(f"  p-value: {model.pvalues['above']:.4f}")
 
     plot_rdd(df)
