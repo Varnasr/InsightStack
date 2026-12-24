@@ -31,5 +31,4 @@ This repository already includes a comprehensive set of applied Stata scripts fo
 
 ---
 
- Have a method you'd like added?  
-File an issue or send a suggestion to `varna.sr@gmail.com`
+Have a method you would like added? [Open an issue](https://github.com/Varnasr/InsightStack/issues).
