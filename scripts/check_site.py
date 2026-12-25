@@ -81,7 +81,7 @@ def main():
     # directory listing. That mistake shipped once; CLAUDE.md records it.
     index = read('index.html')
     rels = [h for h in re.findall(r'href="([^"]+)"', index)
-            if not h.startswith(('http', '#', 'mailto:'))]
+            if not h.startswith(('http', '#', 'mailto:', 'data:'))]
     folder_links = [h for h in rels if h.endswith('/') and h not in ('./', '/')]
     check('the index links at least one folder, so this check is live',
           folder_links, 'none found; if that is deliberate, the check is moot')
